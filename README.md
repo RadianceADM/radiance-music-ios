@@ -34,6 +34,9 @@ scripts/push-library.sh   # the computer's liked songs (with covers, lyrics, par
 scripts/ribs.sh clean     # delete the server's build folder
 ```
 
+`build` and `install` first unpack ONNX Runtime's binary (not in git) into `ThirdParty/onnxruntime` from the build
+server's kept copy of Microsoft's zip, and stop if that zip is missing or its sha256 differs.
+
 Signed with a free Apple ID for now: a copy installed this way stops opening after 7 days and has to be installed
 again (`scripts/ribs.sh install` with the iPhone plugged in).
 
