@@ -48,6 +48,8 @@ public final class LibrarySync {
     @ObservationIgnored private var again = false
     /** Rows the server refused, left out until the app opens again (they stay unsent). */
     @ObservationIgnored private var refused: Set<String> = []
+    /** The same for playlists, each as it was refused: once it's changed or deleted, it's tried again. */
+    @ObservationIgnored private var refusedLists: [String: PlaylistRow] = [:]
 
     public init(dir: URL, library: Library, playlists: Playlists, account: Account?, api: LibraryAPI = AdminAPI(),
                 device: @escaping () -> Date = { Date() }) {
@@ -77,6 +79,11 @@ public final class LibrarySync {
         running?.cancel()
         await running?.value
         let hash = SHA256.hex(who.email.lowercased())
+        if whose == nil, offset != 0 {
+            // the first sign-in: until now, how far this iPhone's clock is off wasn't known
+            library.shift(offset)
+            playlists.shift(offset)
+        }
         if whose != hash {
             // another account (or the first): everything here goes up to it, and everything there comes down
             library.startOver()
@@ -85,6 +92,7 @@ public final class LibrarySync {
         }
         rev = 0
         refused = []
+        refusedLists = [:]
         account = who
         state = .waiting
         save()
@@ -178,7 +186,7 @@ public final class LibrarySync {
 
     private func sendPlaylists(_ who: Account) async throws -> Int {
         // one at a time: each may be big
-        for p in playlists.unsent() where !refused.contains(p.uid) {
+        for p in playlists.unsent() where !isRefused(p) {
             var out = p
             out.songs = p.songs.filter { Wired.takes($0.key) }.map { s in
                 var json = s.json
@@ -195,14 +203,16 @@ public final class LibrarySync {
             }
             playlists.sending(p.uid)
             let a = try await post(who, ["likes": [], "playlists": [body]])
-            if a.code == 422 || a.code == 413 { refused.insert(p.uid); continue }
+            if a.code == 422 || a.code == 413 { refusedLists[p.uid] = p; continue }
             try good(a)
             playlists.markSent([p])
         }
         // a song left out of a playlist is said too, for as long as it's in there
         let short = playlists.list.reduce(0) { n, p in n + p.songs.filter { !Wired.takes($0.key) }.count }
-        return playlists.unsent().filter { refused.contains($0.uid) }.count + short
+        return playlists.unsent().filter(isRefused).count + short
     }
+
+    private func isRefused(_ p: PlaylistRow) -> Bool { refusedLists[p.uid] == p }
 
     /** What changed on the account since the last time, a page at a time; kept as seen only once it's all here. */
     private func take(_ who: Account) async throws {

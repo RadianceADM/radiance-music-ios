@@ -25,11 +25,12 @@ var targets: [Target] = [
 if !kitOnly {
     // an xtool project has exactly one library product: the app
     products.append(.library(name: "RadianceMusic", targets: ["RadianceMusic"]))
-    // the splitter's models run on ONNX Runtime (as Android's): its iPhone build, from Microsoft's package
-    dependencies.append(.package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"))
+    // the splitter's models run on ONNX Runtime (as Android's): Microsoft's bindings, kept in this repo
+    // (its own package is gone); scripts/ribs.sh puts the iPhone build of the runtime beside them
+    dependencies.append(.package(path: "ThirdParty/onnxruntime"))
     targets.append(.target(name: "RadianceMusic", dependencies: [
         "RadianceKit",
-        .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager"),
+        .product(name: "onnxruntime", package: "onnxruntime"),
     ], path: "Sources/RadianceMusic",
     // What's New reads the changelog (a link to the one at the top; scripts/ribs.sh copies what it points to)
     resources: [.copy("Bundled/CHANGELOG.md")]))

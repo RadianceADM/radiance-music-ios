@@ -199,6 +199,15 @@ public final class Library {
         return (added, removed)
     }
 
+    /** What waits to be sent was timed by a clock [ms] behind the server's: its times are put right. */
+    func shift(_ ms: Int64) {
+        for (k, m) in marks where !m.sent {
+            marks[k]?.likedAt = m.likedAt + ms
+            marks[k]?.goneAt = m.goneAt.map { $0 + ms }
+        }
+        saveMarks()
+    }
+
     /** Another account signs in: every like here goes up to it; what was unliked before isn't its business. */
     func startOver() {
         marks = marks.filter(\.value.isLiked).mapValues { m in

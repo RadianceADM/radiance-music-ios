@@ -157,6 +157,15 @@ public final class Playlists {
         save()
     }
 
+    /** What waits to be sent was timed by a clock [ms] behind the server's: its times are put right. */
+    func shift(_ ms: Int64) {
+        for i in kept.indices where !kept[i].sent {
+            kept[i].row.changedAt += ms
+            kept[i].row.goneAt = kept[i].row.goneAt.map { $0 + ms }
+        }
+        save()
+    }
+
     /** Another account signs in: everything here goes up to it; what was deleted before isn't its business. */
     func startOver() {
         kept = kept.filter(\.row.isHere).map { Kept(row: $0.row) }

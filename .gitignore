@@ -7,3 +7,4 @@ DerivedData/
 .swiftpm/
 .netrc
 *.ipa
+/ThirdParty/onnxruntime/onnxruntime.xcframework

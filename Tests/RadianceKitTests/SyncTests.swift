@@ -50,6 +50,7 @@ final class FakeAdmin: LibraryAPI, @unchecked Sendable {
         let ps = body["playlists"]!.array!.map { PlaylistRow.from($0)! }
         if body.data().count > 1_048_576 { return reply(413, ["error": "too_big", "message": "Too big."]) }
         let bad = ls.contains { refuse.contains($0.key) || $0.key.count > 700 || Wired.size($0.track) > 2048 || $0.track["file"] != nil }
+            || ps.contains { $0.songs.contains { refuse.contains($0.key) } }
         if bad { return reply(422, ["message": "A song’s details are too long."]) }
         let next = rev + 1
         var changed = false
@@ -200,6 +201,60 @@ final class SyncTests: XCTestCase {
         await a.sync.sync(); await b.sync.sync()
         same(a, b)
         XCTAssertEqual(b.library.liked.count, 1)
+    }
+
+    func testWhatWasDoneBeforeTheFirstSignInHasTheRightTimeToo() async throws {
+        let admin = FakeAdmin()
+        admin.clock = 1_000_000_000
+        // a day behind, a day ahead; the clock's error isn't known until they sign in
+        let a = Phone(admin, skew: -86_400_000), b = Phone(admin, skew: 86_400_000)
+        b.library.like(song("A", "one")); b.library.like(song("A", "two"))
+        let mix = b.playlists.create("Mix", [song("A", "one")])!
+        admin.clock += 60_000
+        a.library.like(song("A", "three"))
+        try await a.signIn(); try await b.signIn(); await a.sync.sync()
+        XCTAssertEqual(a.library.newest.first?.title, "three")
+        same(a, b)
+        admin.clock += 5000
+        a.library.unlike(song("A", "one")); a.playlists.rename(mix, "Mixed")
+        await a.sync.sync(); await b.sync.sync()
+        XCTAssertEqual(b.library.newest.map(\.title), ["three", "two"])
+        XCTAssertEqual(b.playlists.list.map(\.name), ["Mixed"])
+    }
+
+    func testARefusedPlaylistGoesOnceItsChanged() async throws {
+        let admin = FakeAdmin()
+        let a = Phone(admin)
+        try await a.signIn()
+        admin.refuse = [song("A", "bad").key]
+        let mix = a.playlists.create("Mix", [song("A", "one"), song("A", "bad")])!
+        await a.sync.sync()
+        XCTAssertFalse(a.synced)
+        let tried = admin.pushes
+        await a.sync.sync()
+        XCTAssertEqual(admin.pushes, tried) // not again and again as it is
+        admin.clock += 1000
+        a.playlists.remove([song("A", "bad").key], from: mix)
+        await a.sync.sync()
+        XCTAssertTrue(a.synced)
+        let b = Phone(admin)
+        try await b.signIn()
+        same(a, b)
+    }
+
+    func testARefusedPlaylistDeletedInTheSameMomentIsGoneEverywhere() async throws {
+        let admin = FakeAdmin()
+        let a = Phone(admin), b = Phone(admin)
+        try await a.signIn(); try await b.signIn()
+        let mix = a.playlists.create("Mix", [song("A", "one")])!
+        await a.sync.sync(); await b.sync.sync()
+        admin.refuse = [song("A", "bad").key]
+        a.playlists.add(song("A", "bad"), to: mix)
+        await a.sync.sync()
+        a.playlists.delete(mix)
+        await a.sync.sync(); await b.sync.sync()
+        XCTAssertTrue(a.synced)
+        XCTAssertTrue(b.playlists.list.isEmpty)
     }
 
     func testPlaylistsFollow() async throws {
