@@ -242,6 +242,21 @@ final class SyncTests: XCTestCase {
         same(a, b)
     }
 
+    func testARefusedPlaylistDeletedInTheSameMomentIsGoneEverywhere() async throws {
+        let admin = FakeAdmin()
+        let a = Phone(admin), b = Phone(admin)
+        try await a.signIn(); try await b.signIn()
+        let mix = a.playlists.create("Mix", [song("A", "one")])!
+        await a.sync.sync(); await b.sync.sync()
+        admin.refuse = [song("A", "bad").key]
+        a.playlists.add(song("A", "bad"), to: mix)
+        await a.sync.sync()
+        a.playlists.delete(mix)
+        await a.sync.sync(); await b.sync.sync()
+        XCTAssertTrue(a.synced)
+        XCTAssertTrue(b.playlists.list.isEmpty)
+    }
+
     func testPlaylistsFollow() async throws {
         let admin = FakeAdmin()
         let a = Phone(admin), b = Phone(admin)

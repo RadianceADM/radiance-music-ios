@@ -48,8 +48,8 @@ public final class LibrarySync {
     @ObservationIgnored private var again = false
     /** Rows the server refused, left out until the app opens again (they stay unsent). */
     @ObservationIgnored private var refused: Set<String> = []
-    /** The same for playlists, each with the change that was refused: a newer one is tried. */
-    @ObservationIgnored private var refusedLists: [String: Int64] = [:]
+    /** The same for playlists, each as it was refused: once it's changed or deleted, it's tried again. */
+    @ObservationIgnored private var refusedLists: [String: PlaylistRow] = [:]
 
     public init(dir: URL, library: Library, playlists: Playlists, account: Account?, api: LibraryAPI = AdminAPI(),
                 device: @escaping () -> Date = { Date() }) {
@@ -203,7 +203,7 @@ public final class LibrarySync {
             }
             playlists.sending(p.uid)
             let a = try await post(who, ["likes": [], "playlists": [body]])
-            if a.code == 422 || a.code == 413 { refusedLists[p.uid] = max(p.changedAt, p.goneAt ?? 0); continue }
+            if a.code == 422 || a.code == 413 { refusedLists[p.uid] = p; continue }
             try good(a)
             playlists.markSent([p])
         }
@@ -212,7 +212,7 @@ public final class LibrarySync {
         return playlists.unsent().filter(isRefused).count + short
     }
 
-    private func isRefused(_ p: PlaylistRow) -> Bool { refusedLists[p.uid] == max(p.changedAt, p.goneAt ?? 0) }
+    private func isRefused(_ p: PlaylistRow) -> Bool { refusedLists[p.uid] == p }
 
     /** What changed on the account since the last time, a page at a time; kept as seen only once it's all here. */
     private func take(_ who: Account) async throws {
