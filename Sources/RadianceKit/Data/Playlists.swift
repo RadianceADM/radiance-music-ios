@@ -16,7 +16,7 @@ public final class Playlists {
     struct Kept: Equatable {
         var row: PlaylistRow
         var sent = false
-        /** The account has heard of it (one that hasn't needs no mark when it's deleted). */
+        /** The account has heard of it, or may have (one that can't have needs no mark when it's deleted). */
         var known = false
     }
 
@@ -122,6 +122,13 @@ public final class Playlists {
 
     func unsent() -> [PlaylistRow] { kept.filter { !$0.sent }.map(\.row) }
 
+    /** It's on its way up: from here the account may have it, even if its answer is lost. */
+    func sending(_ uid: String) {
+        guard let i = kept.firstIndex(where: { $0.row.uid == uid && !$0.known }) else { return }
+        kept[i].known = true
+        save()
+    }
+
     /** The account has these: unless changed here meanwhile, nothing's left to send of them. */
     func markSent(_ rows: [PlaylistRow]) {
         for r in rows {
@@ -137,7 +144,9 @@ public final class Playlists {
         if rows.isEmpty { return }
         for r in rows {
             if let i = kept.firstIndex(where: { $0.row.uid == r.uid }) {
-                let m = PlaylistRow.merge(kept[i].row, r)
+                var m = PlaylistRow.merge(kept[i].row, r)
+                // changed on two devices in the same moment: the account's is kept, as on every other device
+                if r.changedAt == kept[i].row.changedAt, !r.says(kept[i].row) { m.name = r.name; m.songs = r.songs }
                 kept[i].known = true
                 if m.changedAt == r.changedAt && m.goneAt == r.goneAt { kept[i].sent = true }
                 if m != kept[i].row { kept[i].row = m }

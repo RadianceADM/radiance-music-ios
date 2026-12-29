@@ -77,6 +77,11 @@ public struct PlaylistRow: Equatable, Sendable, Identifiable {
     /** Its songs this app can show and play. */
     public var tracks: [Track] { songs.compactMap(\.track) }
 
+    /** The same name and songs, as far as the account can keep them (their details may be cut to fit there). */
+    func says(_ other: PlaylistRow) -> Bool {
+        name == other.name && songs.map(\.key).filter(Wired.takes) == other.songs.map(\.key).filter(Wired.takes)
+    }
+
     /** The same rule as the server's: the newer change's name and songs; once deleted, gone unless changed after. */
     public static func merge(_ here: PlaylistRow?, _ there: PlaylistRow) -> PlaylistRow {
         guard let here else { return there }
@@ -107,6 +112,9 @@ public enum Wired {
     /** The most a song's details may take there (LibraryChangesDTO), and the longest key it keeps. */
     static let mostTrack = 2048
     static let mostKey = 700
+
+    /** Whether the account can keep a song with this key. */
+    static func takes(_ key: String) -> Bool { key.unicodeScalars.count <= mostKey }
 
     /** A song's details without what only means something on this iPhone (its file), nor empty places. */
     static func details(_ track: JSON) -> JSON {

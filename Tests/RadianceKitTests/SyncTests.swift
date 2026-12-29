@@ -13,6 +13,10 @@ final class FakeAdmin: LibraryAPI, @unchecked Sendable {
     var refuse: Set<String> = []
     var answer: Answer?
     var pageSize = 1000
+    /** Runs once a push is in, before its answer is back. */
+    var meanwhile: (@MainActor () -> Void)?
+    /** The push is in, but its answer never comes back. */
+    var losesAnswer = false
     private(set) var pushes = 0
     private(set) var biggest = 0
     private var rev: Int64 = 0
@@ -61,6 +65,8 @@ final class FakeAdmin: LibraryAPI, @unchecked Sendable {
             if m != lists[r.uid]?.0 { lists[r.uid] = (m, next); changed = true }
         }
         if changed { rev = next }
+        if let m = meanwhile { meanwhile = nil; await m() }
+        if losesAnswer { throw URLError(.timedOut) }
         return reply(200, ["rev": .number(Double(rev))])
     }
 
@@ -215,6 +221,59 @@ final class SyncTests: XCTestCase {
         await a.sync.sync(); await b.sync.sync()
         XCTAssertTrue(b.playlists.list.isEmpty)
         same(a, b)
+    }
+
+    func testAPlaylistDeletedWhileItIsFirstSentStaysDeleted() async throws {
+        let admin = FakeAdmin()
+        let a = Phone(admin), b = Phone(admin)
+        try await a.signIn(); try await b.signIn()
+        let road = a.playlists.create("Road", [song("A", "one")])!
+        admin.meanwhile = { admin.clock += 1000; a.playlists.delete(road) }
+        await a.sync.sync(); await a.sync.sync(); await b.sync.sync()
+        XCTAssertTrue(a.playlists.list.isEmpty)
+        same(a, b)
+        // the same when the answer is lost, and the app closes before it's deleted
+        let drive = a.playlists.create("Drive", [song("A", "one")])!
+        admin.losesAnswer = true
+        await a.sync.sync()
+        admin.losesAnswer = false
+        a.reopen()
+        admin.clock += 1000
+        a.playlists.delete(drive)
+        await a.sync.sync(); await b.sync.sync()
+        XCTAssertTrue(a.playlists.list.isEmpty)
+        same(a, b)
+    }
+
+    func testAPlaylistChangedInTheSameMomentEndsUpTheSame() async throws {
+        let admin = FakeAdmin()
+        let a = Phone(admin), b = Phone(admin)
+        try await a.signIn(); try await b.signIn()
+        let road = a.playlists.create("Road", [song("A", "one")])!
+        await a.sync.sync(); await b.sync.sync()
+        admin.clock += 1000
+        a.playlists.rename(road, "By car")
+        b.playlists.add(song("A", "two"), to: road)
+        await a.sync.sync(); await b.sync.sync(); await a.sync.sync(); await b.sync.sync()
+        XCTAssertEqual(a.playlists.list.map(\.name), ["By car"])
+        same(a, b)
+    }
+
+    func testASongTooLongToSendIsSaid() async throws {
+        let admin = FakeAdmin()
+        let long = Track(source: .archive, id: String(repeating: "x", count: 800), title: "long", artist: "A")
+        let a = Phone(admin)
+        try await a.signIn()
+        a.library.like(long)
+        await a.sync.sync()
+        XCTAssertEqual(a.sync.state, .problem("One change couldn't be sent. The rest are up to date."))
+        a.library.unlike(long)
+        let b = Phone(admin)
+        try await b.signIn()
+        b.playlists.create("Road", [long, song("A", "one")])
+        await b.sync.sync(); await b.sync.sync() // said each time, not only the first
+        XCTAssertFalse(b.synced)
+        XCTAssertEqual(b.playlists.list.first?.songs.count, 2)
     }
 
     func testABigLibraryGoesInPartsAndComesInPages() async throws {

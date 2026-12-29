@@ -150,9 +150,9 @@ public final class LibrarySync {
 
     /** What was liked and unliked here goes up, some at a time. How many the server wouldn't take. */
     private func sendLikes(_ who: Account) async throws -> Int {
-        let all = library.unsent().filter { $0.key.unicodeScalars.count <= Wired.mostKey && !refused.contains($0.key) }
+        let all = library.unsent().filter { Wired.takes($0.key) && !refused.contains($0.key) }
         for part in LibrarySync.parts(all.map { ($0, wire($0)) }) { try await sendLikes(who, part) }
-        return library.unsent().filter { refused.contains($0.key) }.count
+        return library.unsent().filter { !Wired.takes($0.key) || refused.contains($0.key) }.count
     }
 
     private func sendLikes(_ who: Account, _ part: [(LikeRow, JSON)]) async throws {
@@ -180,7 +180,7 @@ public final class LibrarySync {
         // one at a time: each may be big
         for p in playlists.unsent() where !refused.contains(p.uid) {
             var out = p
-            out.songs = p.songs.filter { $0.key.unicodeScalars.count <= Wired.mostKey }.map { s in
+            out.songs = p.songs.filter { Wired.takes($0.key) }.map { s in
                 var json = s.json
                 if let t = s.track, t.source == .server { json = describe(t).json }
                 return PlaylistSong(key: s.key, json: Wired.fit(json))
@@ -193,12 +193,15 @@ public final class LibrarySync {
                 }
                 body = out.json
             }
+            playlists.sending(p.uid)
             let a = try await post(who, ["likes": [], "playlists": [body]])
             if a.code == 422 || a.code == 413 { refused.insert(p.uid); continue }
             try good(a)
             playlists.markSent([p])
         }
-        return playlists.unsent().filter { refused.contains($0.uid) }.count
+        // a song left out of a playlist is said too, for as long as it's in there
+        let short = playlists.list.reduce(0) { n, p in n + p.songs.filter { !Wired.takes($0.key) }.count }
+        return playlists.unsent().filter { refused.contains($0.uid) }.count + short
     }
 
     /** What changed on the account since the last time, a page at a time; kept as seen only once it's all here. */
