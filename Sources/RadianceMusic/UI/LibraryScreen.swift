@@ -2,14 +2,14 @@ import RadianceKit
 import SwiftUI
 
 /**
- * Library (Android's LibraryScreen): Liked Songs (A to Z), History, Albums, Artists and Genres as pills, a search,
+ * Library (Android's LibraryScreen): Liked Songs (A to Z), Playlists, History, Albums, Artists and Genres as pills, a search,
  * Play and Shuffle; each server you joined is one more pill (stage 5).
  */
 struct LibraryScreen: View {
     @Environment(AppModel.self) private var app
     let onSettings: () -> Void
 
-    enum Showing: Hashable { case liked, history, shelf(ShelfKind), server(String) }
+    enum Showing: Hashable { case liked, playlists, history, shelf(ShelfKind), server(String) }
     @State private var showing = Showing.liked
     @State private var filter = ""
     // the A to Z rail: where each letter starts, the songs on screen, the header's bottom, the letter held
@@ -26,6 +26,15 @@ struct LibraryScreen: View {
             } else {
                 songList
             }
+        case .playlists:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header(songs: [])
+                    PlaylistList()
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
         case .shelf(let kind):
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -99,6 +108,7 @@ struct LibraryScreen: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     pill("Liked Songs", app.library.liked.count, .liked)
+                    pill("Playlists", app.playlists.list.count, .playlists)
                     pill("History", app.library.history.count, .history)
                     ForEach(ShelfKind.allCases) { k in pill(k.title, nil, .shelf(k)) }
                     // each server you joined: its library

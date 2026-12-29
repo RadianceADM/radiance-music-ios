@@ -80,7 +80,7 @@ public enum Import {
                 lyrics = LyricsFinder.fromFile(text)
             }
             if let text = lyrics?.file() { try? text.write(to: Saver.lyricsFile(p, t), atomically: true, encoding: .utf8) }
-            if library.isLiked(t.key) { library.update(t) } else { library.like(t) }
+            if library.isLiked(t.key) { library.update(t) } else if !library.bringBack(t, at: Paths.came(song)) { continue } // unliked since
             n += 1
         }
         if let s = stamp(l) { try? s.write(to: done(p), atomically: true, encoding: .utf8) }

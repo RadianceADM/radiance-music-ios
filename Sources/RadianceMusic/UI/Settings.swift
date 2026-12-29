@@ -1,7 +1,7 @@
 import RadianceKit
 import SwiftUI
 
-/** Settings (stage 1): your servers (YouTube songs play through one), the look, and About. */
+/** Settings: your account, your servers (YouTube songs play through one), the look, and About. */
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -23,6 +23,7 @@ struct SettingsScreen: View {
         @Bindable var app = app
         NavigationStack {
             Form {
+                AccountSection()
                 Section {
                     ForEach(app.servers.list) { s in
                         VStack(alignment: .leading, spacing: 3) {

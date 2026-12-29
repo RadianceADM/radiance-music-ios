@@ -43,6 +43,16 @@ public struct Paths: Sendable {
         return documents.appendingPathComponent(name)
     }
 
+    /** When a file came to this iPhone (ms), or was last written if that isn't known. */
+    public static func came(_ url: URL) -> Int64? {
+        let a = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let d = (a?[.creationDate] ?? a?[.modificationDate]) as? Date
+        return d.map { Int64($0.timeIntervalSince1970 * 1000) }
+    }
+
+    /** When a song's saved file came to this iPhone. */
+    public func savedAt(_ t: Track) -> Int64? { file(t.file).flatMap(Paths.came) }
+
     /** [url]'s name under Documents, as a Track.file keeps it (it stays right when the app's folder moves). */
     public func name(of url: URL) -> String {
         let docs = documents.standardizedFileURL.path

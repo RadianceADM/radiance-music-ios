@@ -8,6 +8,9 @@
   it pauses when headphones come out. The queue (move, take out), shuffle, repeat, and where you left off.
 - **Like it, it's yours**: the song, its cover and its lyrics are saved on your iPhone and play with no internet.
   Liked Songs A to Z (with the A to Z rail), History, Albums, Artists and Genres.
+- **Your account**: sign in with Google in Settings, and your Liked Songs and playlists are the same on every device.
+  What you change without internet goes up when it's back; signing out keeps your lists on the iPhone.
+- **Playlists**: make them, rename them, add a song from its menu, move songs and take them out.
 - **Lyrics** with the sung line lit: tap a line to jump there, hold it to share it.
 - **Karaoke in one tap**: the mic in Now Playing. The song is split right on your iPhone first (it rests when the
   iPhone is hot or low on battery). The Mixer: Song, Karaoke or Vocals only, low cut, high cut, reverb.

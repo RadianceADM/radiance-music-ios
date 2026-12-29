@@ -19,6 +19,14 @@ struct Notice: Identifiable, Equatable {
 final class AppModel {
     let paths = Paths.app()
     let library: Library
+    let playlists: Playlists
+    /** Your account's side of Liked Songs and playlists. */
+    let sync: LibrarySync
+    /** The sign-in page is open, or its answer is being traded. */
+    var signingIn = false
+    var signInProblem: String?
+    @ObservationIgnored let signInSheet = SignInSheet()
+    @ObservationIgnored var syncing: Task<Void, Never>?
     let servers: Servers
     let covers: Covers
     @ObservationIgnored private var hub: PlayerHub?
@@ -56,14 +64,28 @@ final class AppModel {
 
     init() {
         URLCache.shared = URLCache(memoryCapacity: 32 << 20, diskCapacity: 300 << 20)
-        library = Library(dir: paths.support)
+        let place = self.paths
+        library = Library(dir: place.support, savedAt: { place.savedAt($0) })
+        playlists = Playlists(dir: paths.support)
         servers = Servers(dir: paths.support)
+        sync = LibrarySync(dir: paths.support, library: library, playlists: playlists, account: AccountKeep.read())
         covers = Covers(paths: paths)
         covers.servers = servers
         mix = Mixer(app: self)
         splits = Splitter(app: self)
         hub = PlayerHub(app: self)
         room = Party(app: self)
+        library.onChange = { [weak self] in self?.syncSoon() }
+        playlists.onChange = { [weak self] in self?.syncSoon() }
+        sync.onSignedOut = { AccountKeep.forget() }
+        // liked on another device: saved here too, as one liked here is
+        sync.onAdded = { [weak self] _ in self?.saveMissing(); self?.fillGenres() }
+        sync.describe = { [weak self] t in
+            guard let s = self?.servers.of(t) else { return t }
+            var t = t
+            t.server = .init(id: s.serverId, name: s.name)
+            return t
+        }
         monitor.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
             Task { @MainActor in
@@ -106,6 +128,9 @@ final class AppModel {
     // MARK: - like it, save it
 
     func isLiked(_ t: Track) -> Bool { library.isLiked(t.key) }
+
+    /** A song to put in a playlist, and the screen asking which (AddToPlaylist). */
+    var adding: (track: Track, place: String)?
 
     /** A song asked to go from your library (it asks first: RemoveAsk), and the screen asking. */
     var removing: (track: Track, place: String)?
@@ -220,6 +245,7 @@ final class AppModel {
         sharpenCovers()
         fillGenres()
         sendPendingUploads()
+        syncNow()
         Task { await servers.refresh(online: online) }
     }
 
@@ -264,9 +290,14 @@ final class AppModel {
         guard missing == nil, online else { return }
         missing = Task {
             defer { missing = nil }
-            for t in library.liked where paths.file(t.file).map({ !FileManager.default.fileExists(atPath: $0.path) }) ?? true {
-                if !online { break }
-                await saveNow(t)
+            // each once; ones that came in meanwhile (from another device) too
+            var tried = Set<String>()
+            while online, let t = library.newest.first(where: { t in
+                !tried.contains(t.key) && !away(t) && (paths.file(t.file).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true)
+            }) {
+                tried.insert(t.key)
+                // unliked while the one before was saved: not any more
+                if library.isLiked(t.key) { await saveNow(t) }
             }
         }
     }

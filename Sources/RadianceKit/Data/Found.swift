@@ -113,7 +113,7 @@ public enum Found {
             guard var t = pick(f, results) else { tried.missed(f.name); continue }
             t.file = f.uri
             if f.ext == "flac" { t.format = "FLAC" } else if f.ext == "m4a" { t.format = "AAC" }
-            if library.isLiked(t.key) { library.update(t) } else { library.like(t) }
+            if library.isLiked(t.key) { library.update(t) } else if !library.bringBack(t, at: where_[f0.uri].flatMap(Paths.came)) { continue } // unliked since
             try? await Saver.cover(p, t)
             _ = await Saver.lyrics(p, t)
             back += 1

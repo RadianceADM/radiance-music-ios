@@ -51,6 +51,8 @@ struct RootView: View {
                 settings = true
             }
         }
+        // Liked Songs and playlists in step with your other devices while the app is open
+        .task(id: phase == .active) { if phase == .active { await app.keepSyncing() } }
         .task {
             app.startUp()
             // checking from the laptop (AppModel.test)
@@ -75,6 +77,7 @@ struct RootView: View {
                 .background(Brand.night)
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: ShelfPick.self) { GroupSongsView(pick: $0) }
+                .navigationDestination(for: PlaylistPick.self) { PlaylistView(uid: $0.uid) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if app.player.current != nil {
