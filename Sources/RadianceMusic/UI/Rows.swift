@@ -79,20 +79,25 @@ struct TrackRow<Trailing: View>: View {
 
     var body: some View {
         let isCurrent = app.player.current?.key == track.key
+        let away = app.away(track)
         HStack(spacing: 12) {
             CoverView(track: track, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title).font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(isCurrent ? Brand.orange : .white).lineLimit(1)
-                Text([track.byline(), track.seconds > 0 ? clock(track.seconds) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(away ? "On \(track.server?.name ?? "a server"), which this iPhone hasn't joined"
+                     : [track.byline(), track.seconds > 0 ? clock(track.seconds) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 13)).foregroundStyle(Brand.dim).lineLimit(1)
             }
             Spacer(minLength: 4)
             trailing()
         }
+        .opacity(away ? 0.5 : 1)
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onPlay)
+        .onTapGesture {
+            if away { app.tell("“\(track.title)” is on \(track.server?.name ?? "a server"). Join it in Settings to play it here.") } else { onPlay() }
+        }
         .contextMenu { SongMenu(track: track) }
     }
 }
@@ -116,6 +121,7 @@ struct SongMenu: View {
         Button { app.toggleLike(track) } label: {
             app.isLiked(track) ? Label("Unlike", systemImage: "heart.slash") : Label("Like", systemImage: "heart")
         }
+        Button { app.adding = (track, place) } label: { Label("Add to playlist", systemImage: "text.badge.star") }
         // where others can hear it (Android's Copy link): YouTube Music, or the Internet Archive's page
         if let url = URL(string: Links.song(track)) {
             ShareLink(item: url, subject: Text(track.title), message: Text("\(track.title) — \(track.artist)")) {
@@ -153,6 +159,9 @@ struct RemoveAsk: ViewModifier {
         let asking = app.removing?.place == place ? app.removing?.track : nil
         content
             .environment(\.menuPlace, place)
+            .sheet(isPresented: Binding(get: { app.adding?.place == place }, set: { if !$0 { app.adding = nil } })) {
+                if let t = app.adding?.track { AddToPlaylist(track: t) }
+            }
             .confirmationDialog("Remove “\(asking?.title ?? "")” from your library?", isPresented: Binding(
                 get: { asking != nil }, set: { if !$0 { app.removing = nil } }), titleVisibility: .visible, presenting: asking) { t in
                 Button("Remove", role: .destructive) { app.removing = nil; app.remove(t) }

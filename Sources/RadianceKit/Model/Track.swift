@@ -27,10 +27,18 @@ public struct Track: Hashable, Sendable {
     public var file: String?
     /** Its genres, looked up once for a liked song (Deezer, as the computer app); nil: not looked up yet. */
     public var genres: [String]?
+    /** A server's song liked on another device: which server it's on (its id and name), to say so where it isn't joined. */
+    public var server: On?
     // no music video: phones have none (owner, 2026-11-08: "final na walang music video sa mobile")
 
+    public struct On: Hashable, Sendable, Codable {
+        public var id: String?
+        public var name: String
+        public init(id: String?, name: String) { self.id = id; self.name = name }
+    }
+
     public init(source: Source, id: String, title: String, artist: String, album: String = "", seconds: Int = 0,
-                art: String = "", format: String = "", file: String? = nil, genres: [String]? = nil) {
+                art: String = "", format: String = "", file: String? = nil, genres: [String]? = nil, server: On? = nil) {
         self.source = source
         self.id = id
         self.title = title
@@ -41,6 +49,7 @@ public struct Track: Hashable, Sendable {
         self.format = format
         self.file = file
         self.genres = genres
+        self.server = server
     }
 
     public var key: String {
@@ -81,7 +90,7 @@ public struct Track: Hashable, Sendable {
 // MARK: - JSON (the computer's and Android's keys; "file" and "genres" written as null when there are none)
 
 extension Track: Codable {
-    enum CodingKeys: String, CodingKey { case source, id, title, artist, album, seconds, art, format, file, genres }
+    enum CodingKeys: String, CodingKey { case source, id, title, artist, album, seconds, art, format, file, genres, server }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,7 +105,8 @@ extension Track: Codable {
         let file = text(.file)
         let genres = value(.genres)?.array?.compactMap { $0.string }.filter { !$0.isEmpty }
         self.init(source: source, id: id, title: text(.title), artist: text(.artist), album: text(.album), seconds: seconds,
-                  art: text(.art), format: text(.format), file: file.isEmpty ? nil : file, genres: genres)
+                  art: text(.art), format: text(.format), file: file.isEmpty ? nil : file, genres: genres,
+                  server: value(.server)?["name"]?.string.map { On(id: value(.server)?["id"]?.string, name: $0) })
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -111,6 +121,7 @@ extension Track: Codable {
         try c.encode(format, forKey: .format)
         if let file { try c.encode(file, forKey: .file) } else { try c.encodeNil(forKey: .file) }
         if let genres { try c.encode(genres, forKey: .genres) } else { try c.encodeNil(forKey: .genres) }
+        try c.encodeIfPresent(server, forKey: .server)
     }
 
     /** One song from its JSON, or nil when it isn't one (an unknown source, no id). */
